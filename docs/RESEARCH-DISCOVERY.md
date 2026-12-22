@@ -41,3 +41,13 @@ The server uses OpenAlex through a bounded, same-origin proxy. Configure `OPENAL
 ## Data integrity
 
 OpenAlex results are never inserted into `public/glossary.jsonld`, its evidence records, its semantic relationships, or its editorial collections by this feature. The researcher decides whether to use any discovery result; entry into the curated glossary requires a separate editorial process.
+
+### Research availability
+
+Set OPENALEX_API_KEY as a sensitive Vercel variable and redeploy to use authenticated search. Without it, requests use anonymous limits. Check runtime logs for the openalex event, keyConfigured, HTTP status, remaining credits and resetSeconds where available. The server warns at or below 10% remaining. Never log URLs or credentials.
+
+The API uses the existing Upstash REST connection. Keys hash ordered IDs, labels, filters, ranking and year under an environment-specific prefix. Complete snapshots are fresh for 24 hours and expire after seven days. If refresh fails, the Explorer labels saved results and retains their retrieval date in exports. Partial results never overwrite complete snapshots. Missing or unavailable Redis allows live search. The glossary index must still resolve.
+
+Cluster queries run sequentially within a shared 9.5 second provider deadline. HTTP 429 stops the search and passes through valid Retry-After guidance when no results are available. Only server errors receive one retry, subject to the deadline and a maximum one-second wait. Responses use no-store to prevent intermediaries retaining errors or obscuring refresh status.
+
+Run the offline checks with `node --test test/openalex.test.mjs`.
