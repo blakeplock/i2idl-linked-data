@@ -2,7 +2,7 @@
 const ri=()=>window.I2IDLDynamicI18n;const $=id=>document.getElementById(id),root=$('research-discovery');if(!root)return;
 const status=$('research-status'),list=$('research-results'),run=$('research-run'),sort=$('research-sort'),scholar=$('research-scholar'),tray=$('research-cluster-items'),add=$('research-add'),clear=$('research-clear'),mode=$('research-cluster-mode'),fromYear=$('research-from-year'),toYear=$('research-to-year'),oa=$('research-open-access');
 let selected=null,cluster=[],sequence=0;
-let exportSnapshot=null;let displayedWorks=null;let displayedCluster=false;let displayedQualifier='';const exportCSV=$('research-export-csv'),exportBib=$('research-export-bib');
+let exportSnapshot=null;let displayedWorks=null;let displayedCluster=false;let displayedQualifier='', retrieval=null;const exportCSV=$('research-export-csv'),exportBib=$('research-export-bib');
 function clearExport(){exportSnapshot=null;exportCSV.disabled=true;exportBib.disabled=true;}
 
 const validUrl=value=>{try{const u=new URL(value);return u.protocol==='https:'?u.href:null}catch{return null}};
@@ -19,11 +19,15 @@ function item(work,isCluster){const article=document.createElement('article');ar
 run.addEventListener('click',async()=>{if(!selected)return;clearExport();const request=++sequence;const ids=mode.checked&&cluster.length>=2?cluster.map(c=>c.id):[selected.id];const isCluster=ids.length>1;run.disabled=true;status.textContent=ri().researchSearching(isCluster);list.replaceChildren();const a=fromYear.value.trim(),b=toYear.value.trim(),thisYear=new Date().getUTCFullYear();const valid=v=>v===''||(/^\d{4}$/.test(v)&&Number(v)>=1900&&Number(v)<=thisYear+1);
 if(!valid(a)||!valid(b)||(a&&b&&Number(a)>Number(b))){status.textContent=ri().researchYears(thisYear+1);run.disabled=false;return}
 const params=new URLSearchParams({concepts:ids.join(','),sort:sort.value,openAccess:oa.checked?'only':'any'});if(a)params.set('fromYear',a);if(b)params.set('toYear',b);try{const response=await fetch('/api/research?'+params,{headers:{Accept:'application/json'}});const data=await response.json();if(request!==sequence)return;if(!response.ok)throw Error(data.error||'Research service unavailable');const works=Array.isArray(data.works)?data.works:[];const qualifier=[a&&('from '+a),b&&('through '+b),oa.checked&&'open access only'].filter(Boolean).join(', ');
-displayedWorks=works;displayedCluster=isCluster;displayedQualifier=qualifier;renderDisplayedResearch();if(works.length){exportSnapshot={works:works.map(w=>({...w,authors:[...(w.authors||[])],matchedTerms:[...(w.matchedTerms||[])]})),concepts:ids.map((id,i)=>({id,label:data.terms?.[i]||id})),sort:sort.value,fromYear:a,toYear:b,openAccess:oa.checked,mode:isCluster?'intersection':'single',retrievedAt:new Date().toISOString()};exportCSV.disabled=false;exportBib.disabled=false;}}catch(err){if(request===sequence)status.textContent=ri().researchError(err.message)}finally{if(request===sequence)renderTray()}});
+retrieval={date:data.retrievedAt,stale:data.stale,partial:data.partial};displayedWorks=works;displayedCluster=isCluster;displayedQualifier=qualifier;renderDisplayedResearch();if(works.length){exportSnapshot={works:works.map(w=>({...w,authors:[...(w.authors||[])],matchedTerms:[...(w.matchedTerms||[])]})),concepts:ids.map((id,i)=>({id,label:data.terms?.[i]||id})),sort:sort.value,fromYear:a,toYear:b,openAccess:oa.checked,mode:isCluster?'intersection':'single',retrievedAt:data.retrievedAt||new Date().toISOString()};exportCSV.disabled=false;exportBib.disabled=false;}}catch(err){if(request===sequence)status.textContent=ri().researchError(err.message)}finally{if(request===sequence)renderTray()}});
 function renderDisplayedResearch(){
  if(!displayedWorks)return;
  const info=ri().researchOutcome(displayedWorks,selected?.name||'',displayedCluster);
  status.textContent=info+(displayedQualifier?' Filters: '+displayedQualifier+'.':'')+ri().researchFooter();
+ const fr=ri().locale()==='fr';
+ if(retrieval?.partial) status.textContent+=fr?' Résultats partiels.':' Partial results.';
+ if(retrieval?.stale) status.textContent+=fr?' Actualisation impossible. Résultats en cache.':' Refresh failed. Showing saved results.';
+ if(retrieval?.date) status.textContent+=(fr?' Date de récupération : ':' Retrieved ')+new Date(retrieval.date).toLocaleString(fr?'fr-FR':'en-US')+'.';
  list.replaceChildren();displayedWorks.forEach(w=>list.append(item(w,displayedCluster)));
 }
 document.getElementById('i2idl-language')?.addEventListener('change',()=>{
